@@ -2139,6 +2139,201 @@ describe('Runtime Execution Tests - Word', () => {
     });
   });
 
+  describe('Word: paragraph containers', () => {
+    let wordMock: ReturnType<typeof createWordMock>;
+    let buttonHandlers: Map<string, Function>;
+
+    beforeEach(() => {
+      wordMock = createWordMock();
+      wordMock.mockContext.document.contentControls.items[0].tag = 'ParagraphContainerSample';
+      buttonHandlers = new Map<string, Function>();
+      Object.assign(global, { Word: wordMock.mockObject, document: createMockDocument(buttonHandlers) });
+      executeSnippetCode(loadSnippetByPath(path.join('samples', 'word', '25-paragraph', 'inspect-paragraph-containers.yaml')));
+    });
+
+    test('repeated setup replaces the body and creates the controlled paragraph and table', async () => {
+      await clickButton(buttonHandlers, 'setup');
+      await clickButton(buttonHandlers, 'setup');
+
+      expect(wordMock.mockBody.clear).toHaveBeenCalledTimes(2);
+      expect(wordMock.mockBody.insertTable).toHaveBeenNthCalledWith(
+        1, 2, 2, 'End', [['Task', 'Status'], ['Review', 'Ready']]
+      );
+      expect(wordMock.mockBody.insertTable).toHaveBeenCalledTimes(2);
+      expect(wordMock.mockContext.document.contentControls.items[0]).toMatchObject({
+        title: 'Paragraph container sample', tag: 'ParagraphContainerSample',
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['get-parent-body', 'Parent body text: Mock cell text', undefined],
+      ['get-parent-control', 'Parent content control:', { title: 'Project summary', tag: 'ParagraphContainerSample' }],
+      ['get-parent-table', 'Parent table:', { rowCount: 2, values: [['Task', 'Status'], ['Review', 'Ready']] }],
+      ['get-parent-cell', 'Parent cell:', { rowIndex: 1, cellIndex: 0, value: 'North' }],
+    ] as const)('%s reads and labels the containing object after synchronization', async (buttonId, label, properties) => {
+      await clickButton(buttonHandlers, buttonId);
+
+      if (properties) {
+        expect(consoleSpy).toHaveBeenCalledWith(label, properties);
+      } else {
+        expect(consoleSpy).toHaveBeenCalledWith(label);
+      }
+      expect(wordMock.mockContext.sync).toHaveBeenCalledTimes(1);
+      expect(wordMock.mockContext.sync.mock.invocationCallOrder[0]).toBeLessThan(consoleSpy.mock.invocationCallOrder[0]);
+      if (buttonId === 'get-parent-control') {
+        expect(wordMock.mockContext.document.contentControls.getByTag).toHaveBeenCalledWith('ParagraphContainerSample');
+      } else {
+        expect(wordMock.mockBody.tables.getFirst().getCell).toHaveBeenCalledWith(0, 0);
+      }
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['check-parent-control', 'parentContentControlOrNullObject', 'title', { title: 'Sample control' },
+        'The first paragraph is not inside a content control.', 'Parent content control title: Sample control'],
+      ['check-parent-table', 'parentTableOrNullObject', 'rowCount', { rowCount: 2 },
+        'The first paragraph is not inside a table.', 'Parent table rows: 2'],
+      ['check-parent-cell', 'parentTableCellOrNullObject', 'value', { value: 'Sample cell' },
+        'The first paragraph is not inside a table cell.', 'Parent cell text: Sample cell'],
+    ] as const)('%s handles both absent and present containers', async (buttonId, property, loadPath, values, missing, present) => {
+      for (const isNullObject of [true, false]) {
+        const container = {
+          isNullObject,
+          load: jest.fn(),
+        };
+        for (const [name, value] of Object.entries(values)) {
+          Object.defineProperty(container, name, {
+            get: () => {
+              expect(isNullObject).toBe(false);
+              expect(wordMock.mockContext.sync).toHaveBeenCalled();
+              return value;
+            },
+          });
+        }
+        Object.assign(wordMock.mockParagraph, { [property]: container });
+        await clickButton(buttonHandlers, buttonId);
+        expect(container.load).toHaveBeenCalledWith(loadPath);
+        expect(consoleSpy).toHaveBeenLastCalledWith(isNullObject ? missing : present);
+      }
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test('compares distinct body and cell paragraphs and the last paragraph', async () => {
+      const { mockBody, mockParagraph, mockContext } = wordMock;
+      const cellBody = mockBody.tables.getFirst().getCell().body;
+      cellBody.paragraphs.getFirst.mockReturnValue({ ...mockParagraph, tableNestingLevel: 1 });
+      mockBody.paragraphs.getLast.mockReturnValue({ ...mockParagraph, isLastParagraph: true });
+
+      await clickButton(buttonHandlers, 'get-table-nesting');
+      await clickButton(buttonHandlers, 'check-last-paragraph');
+
+      expect(consoleSpy).toHaveBeenCalledWith('Table nesting levels (0 means outside a table):', {
+        bodyParagraph: 0, cellParagraph: 1,
+      });
+      expect(consoleSpy).toHaveBeenCalledWith('Last paragraph in parent body:', {
+        firstParagraph: false, lastParagraph: true,
+      });
+      expect(mockParagraph.load).toHaveBeenCalledWith('tableNestingLevel');
+      expect(mockParagraph.load).toHaveBeenCalledWith('isLastParagraph');
+      expect(mockContext.sync).toHaveBeenCalledTimes(2);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test('reports failed requests without logging container properties', async () => {
+      const error = new Error('Cannot read the paragraph container.');
+      wordMock.mockContext.sync.mockRejectedValueOnce(error);
+      await clickButton(buttonHandlers, 'get-parent-table');
+      expect(consoleErrorSpy).toHaveBeenCalledWith(error);
+      expect(consoleSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Word: paragraph layout (desktop)', () => {
+    let wordMock: ReturnType<typeof createWordMock>;
+    let buttonHandlers: Map<string, Function>;
+
+    beforeEach(() => {
+      wordMock = createWordMock();
+      buttonHandlers = new Map<string, Function>();
+      Object.assign(global, { Word: wordMock.mockObject, document: createMockDocument(buttonHandlers) });
+      executeSnippetCode(loadSnippetByPath(path.join('samples', 'word', '25-paragraph', 'adjust-paragraph-layout-desktop.yaml')));
+    });
+
+    test.each([
+      ['indent-paragraph', 'indent', []],
+      ['outdent-paragraph', 'outdent', []],
+      ['indent-characters', 'indentCharacterWidth', [10]],
+      ['indent-first-line', 'indentFirstLineCharacterWidth', [2]],
+      ['indent-tabs', 'tabIndent', [2]],
+      ['set-hanging-indent', 'tabHangingIndent', [1]],
+      ['open-spacing', 'openUp', []],
+      ['close-spacing', 'closeUp', []],
+      ['toggle-spacing', 'openOrCloseUp', []],
+      ['single-space', 'space1', []],
+      ['one-and-half-space', 'space1Pt5', []],
+      ['double-space', 'space2', []],
+      ['reset-formatting', 'reset', []],
+    ] as const)('%s invokes the corresponding paragraph operation', async (buttonId, method, args) => {
+      await clickButton(buttonHandlers, buttonId);
+
+      const operation = wordMock.mockParagraph[method];
+      expect(wordMock.mockBody.paragraphs.getFirst).toHaveBeenCalled();
+      expect(operation.mock.calls).toEqual([args]);
+      expect(operation.mock.invocationCallOrder[0]).toBeLessThan(wordMock.mockContext.sync.mock.invocationCallOrder[0]);
+      expect(wordMock.mockContext.sync.mock.invocationCallOrder[0]).toBeLessThan(consoleSpy.mock.invocationCallOrder[0]);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test('repeated setup replaces sample content and restores the initial layout', async () => {
+      await clickButton(buttonHandlers, 'setup');
+      wordMock.mockParagraph.leftIndent = 72;
+      wordMock.mockParagraph.lineSpacing = 24;
+      await clickButton(buttonHandlers, 'setup');
+
+      expect(wordMock.mockBody.clear).toHaveBeenCalledTimes(2);
+      expect(wordMock.mockBody.insertParagraph).toHaveBeenCalledTimes(4);
+      expect(wordMock.mockParagraph).toMatchObject({
+        styleBuiltIn: 'Normal', leftIndent: 0, rightIndent: 0, firstLineIndent: 0,
+        lineSpacing: 12, spaceBefore: 0, spaceAfter: 0,
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test('gets layout values separately from mutations', async () => {
+      await clickButton(buttonHandlers, 'get-layout');
+      expect(wordMock.mockParagraph.load).toHaveBeenCalledWith('leftIndent,firstLineIndent,lineSpacing,spaceBefore,style');
+      expect(consoleSpy).toHaveBeenCalledWith("First paragraph's layout (measurements in points):", {
+        leftIndent: 0, firstLineIndent: 0, lineSpacing: 12, spaceBefore: 0, style: '',
+      });
+      expect(wordMock.mockParagraph.reset).not.toHaveBeenCalled();
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test('reports failed requests without logging success', async () => {
+      const error = new Error('Paragraph layout operation failed.');
+      wordMock.mockContext.sync.mockRejectedValueOnce(error);
+      await clickButton(buttonHandlers, 'double-space');
+      expect(consoleErrorSpy).toHaveBeenCalledWith(error);
+      expect(consoleSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  test('Word: outline level can be set, inspected, and reset by setup', async () => {
+    const { mockObject, mockParagraph } = createWordMock();
+    const buttonHandlers = new Map<string, Function>();
+    Object.assign(global, { Word: mockObject, document: createMockDocument(buttonHandlers) });
+    executeSnippetCode(loadSnippetByPath(path.join('samples', 'word', '25-paragraph', 'paragraph-properties.yaml')));
+
+    await clickButton(buttonHandlers, 'set-outline-level');
+    expect(mockParagraph.outlineLevel).toBe(1);
+    await clickButton(buttonHandlers, 'get-formatting');
+    expect(consoleSpy).toHaveBeenCalledWith('Paragraph:', expect.objectContaining({ outlineLevel: 1 }));
+    await clickButton(buttonHandlers, 'setup');
+    expect(mockParagraph.outlineLevel).toBe(10);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
   const rangeScenarios = [
     ['15-images', 'insert-and-inspect-floating-pictures-desktop.yaml', ['setup', 'insert-picture', 'get-shapes']],
     ['25-paragraph', 'basic-paragraph-operations.yaml', [

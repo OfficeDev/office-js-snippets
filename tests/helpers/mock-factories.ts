@@ -530,6 +530,9 @@ export function createWordMock(options: WordMockOptions = {}) {
 
   const mockParagraph = {
     text: paragraphText,
+    isLastParagraph: false,
+    tableNestingLevel: 0,
+    outlineLevel: 10,
     listItem: mockListItem,
     alignment: 'Left',
     firstLineIndent: 0,
@@ -541,6 +544,20 @@ export function createWordMock(options: WordMockOptions = {}) {
     lineUnitBefore: 0,
     lineUnitAfter: 0,
     style: '',
+    styleBuiltIn: 'Normal',
+    indent: jest.fn(),
+    outdent: jest.fn(),
+    indentCharacterWidth: jest.fn(),
+    indentFirstLineCharacterWidth: jest.fn(),
+    tabIndent: jest.fn(),
+    tabHangingIndent: jest.fn(),
+    openUp: jest.fn(),
+    closeUp: jest.fn(),
+    openOrCloseUp: jest.fn(),
+    space1: jest.fn(),
+    space1Pt5: jest.fn(),
+    space2: jest.fn(),
+    reset: jest.fn(),
     font: {
       color: '',
       bold: false,
@@ -636,6 +653,7 @@ export function createWordMock(options: WordMockOptions = {}) {
   const mockCellBody = {
     font: { color: '' },
     text: 'Mock cell text',
+    paragraphs: { ...mockParagraphs, getFirst: jest.fn(() => mockParagraph) },
     load: jest.fn(),
   };
 
@@ -1060,6 +1078,8 @@ export function createWordMock(options: WordMockOptions = {}) {
     title: 'Project summary',
     text: 'Project summary',
     isNullObject: false,
+    paragraphs: mockParagraphs,
+    load: jest.fn(),
     select: jest.fn(),
     setState: jest.fn(),
     resetState: jest.fn(),
@@ -1067,6 +1087,12 @@ export function createWordMock(options: WordMockOptions = {}) {
   const mockContentControls = {
     items: [mockContentControl],
     getByTag: jest.fn((tag: string) => ({
+      getFirst: jest.fn(() => {
+        if (mockContentControl.tag !== tag) {
+          throw new Error('ItemNotFound');
+        }
+        return mockContentControl;
+      }),
       getFirstOrNullObject: jest.fn(() => mockContentControl.tag === tag
         ? mockContentControl
         : { isNullObject: true }),
@@ -1191,6 +1217,14 @@ export function createWordMock(options: WordMockOptions = {}) {
   });
   mockRange.insertText.mockReturnValue(mockRange);
   Object.assign(mockParagraph, {
+    parentBody: mockCellBody,
+    parentContentControl: mockContentControl,
+    parentContentControlOrNullObject: { isNullObject: true, load: jest.fn() },
+    parentTable: mockTable,
+    parentTableCell: mockTableCell,
+    parentTableOrNullObject: { isNullObject: true, load: jest.fn() },
+    parentTableCellOrNullObject: { isNullObject: true, load: jest.fn() },
+    insertContentControl: jest.fn(() => mockContentControl),
     clear: jest.fn(),
     delete: jest.fn(),
     getHtml: jest.fn(() => ({ value: '<p>Mock paragraph</p>' })),

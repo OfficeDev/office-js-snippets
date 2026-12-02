@@ -82,7 +82,7 @@ function scrubCarriageReturns(snippet: ISnippet) {
         function removeCarriageReturnsHelper(text) {
             return text
                 .split('\n')
-                .map(line => line.replace(/\r/, ''))
+                .map(line => line.replace(/\r/g, ''))
                 .join('\n');
         }
     }

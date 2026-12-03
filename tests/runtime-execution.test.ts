@@ -2154,7 +2154,7 @@ describe('Runtime Execution Tests - Word', () => {
     ]],
     ['28-formatting', 'manage-language-and-proofing-desktop.yaml', [
       'setup', 'set-language', 'set-east-asian-language', 'set-other-language',
-      'reset-language-detection', 'disable-proofing',
+      'reset-language-detection', 'detect-language', 'disable-proofing',
       'reset-spelling', 'reset-grammar', 'get-proofing',
     ]],
     ['28-formatting', 'apply-character-layout-desktop.yaml', [
@@ -2926,23 +2926,70 @@ describe('Runtime Execution Tests - Word', () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
-    test('registers only the supported sample actions', () => {
+    test.each([true, false])('language detection reads its Boolean result after synchronization (%s)', async (value) => {
+      let synchronized = false;
+      wordMock.mockRange.detectLanguage.mockReturnValueOnce({
+        get value() {
+          expect(synchronized).toBe(true);
+          return value;
+        },
+      });
+      wordMock.mockContext.sync.mockImplementationOnce(async () => {
+        synchronized = true;
+      });
+
+      await clickButton(buttonHandlers, 'detect-language');
+
+      expect(wordMock.mockBody.paragraphs.getFirst).toHaveBeenCalled();
+      expect(wordMock.mockParagraph.getRange).toHaveBeenCalledWith('Content');
+      expect(wordMock.mockRange.detectLanguage).toHaveBeenCalledTimes(1);
+      expect(wordMock.mockContext.sync).toHaveBeenCalledTimes(1);
+      expect(consoleSpy).toHaveBeenCalledWith(`Language detection result: ${value}`);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test('registers focused language and proofing actions', () => {
       expect([...buttonHandlers.keys()]).toEqual([
         'setup', 'set-language', 'set-east-asian-language', 'set-other-language',
-        'reset-language-detection', 'disable-proofing', 'reset-spelling', 'reset-grammar', 'get-proofing',
+        'reset-language-detection', 'detect-language', 'disable-proofing', 'reset-spelling', 'reset-grammar', 'get-proofing',
       ]);
       expect(wordMock.mockRange.detectLanguage).not.toHaveBeenCalled();
     });
 
-    test('surfaces synchronization errors without logging success', async () => {
+    test.each(['disable-proofing', 'detect-language'])('%s surfaces synchronization errors without logging success', async (buttonId) => {
       const error = new Error('Proofing operation failed.');
       wordMock.mockContext.sync.mockRejectedValueOnce(error);
 
-      await clickButton(buttonHandlers, 'disable-proofing');
+      await clickButton(buttonHandlers, buttonId);
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(error);
       expect(consoleSpy).not.toHaveBeenCalled();
     });
+  });
+
+  test.each([false, true])('Word: range table inspection loads values before reporting tables (empty: %s)', async (empty) => {
+    const { mockObject, mockRange, mockContext, mockBody } = createWordMock();
+    const buttonHandlers = new Map<string, Function>();
+    (global as any).Word = mockObject;
+    (global as any).document = createMockDocument(buttonHandlers);
+    executeSnippetCode(loadSnippetByPath(path.join('samples', 'word', '35-ranges', 'inspect-range-structure.yaml')));
+    const tables = mockRange.tables;
+    if (empty) {
+      tables.items.length = 0;
+    }
+
+    await clickButton(buttonHandlers, 'get-tables');
+
+    expect(mockBody.getRange).toHaveBeenCalled();
+    expect(tables.load).toHaveBeenCalledWith('items/rowCount,items/values');
+    expect(tables.load.mock.invocationCallOrder[0]).toBeLessThan(mockContext.sync.mock.invocationCallOrder[0]);
+    expect(mockContext.sync.mock.invocationCallOrder[0]).toBeLessThan(consoleSpy.mock.invocationCallOrder[0]);
+    expect(consoleSpy).toHaveBeenCalledWith(`Tables found: ${empty ? 0 : 1}`);
+    if (!empty) {
+      expect(consoleSpy).toHaveBeenCalledWith({ rowCount: 2, values: [['Task', 'Status'], ['Review', 'Ready']] });
+    }
+    expect(consoleSpy).toHaveBeenCalledTimes(empty ? 1 : 2);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
   test.each([

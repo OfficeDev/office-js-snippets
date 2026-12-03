@@ -155,7 +155,7 @@ function getExtractedDataFromSnippet(
             const script = (jsyaml.load(fs.readFileSync(filename).toString()) as ISnippet).script?.content ?? '';
 
             const fullSnippetTextArray = script.split('\n')
-                .map(line => line.replace(/\r/, ''));
+                .map(line => line.replace(/\r/g, ''));
             const targetText = `function ${row.snippetFunction}(`;
 
             let arrayIndex = fullSnippetTextArray.findIndex(text => text.indexOf(targetText) >= 0);

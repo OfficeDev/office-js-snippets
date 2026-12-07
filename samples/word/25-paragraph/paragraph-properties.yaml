@@ -1,7 +1,7 @@
-order: 15
+order: 14
 id: word-paragraph-paragraph-properties
 name: Paragraph properties
-description: Sets indentation, space between paragraphs, and other paragraph properties.
+description: Sets paragraph indentation, alignment, spacing, and outline level.
 author: OfficeDev
 host: WORD
 api_set:
@@ -17,6 +17,7 @@ script:
         document.getElementById("line-unit-spacing-after").addEventListener("click", () => tryCatch(spaceAfterInLines));
         document.getElementById("line-unit-spacing-before").addEventListener("click", () => tryCatch(spaceBeforeInLines));
         document.getElementById("align").addEventListener("click", () => tryCatch(align));
+        document.getElementById("set-outline-level").addEventListener("click", () => tryCatch(setOutlineLevel));
         document.getElementById("get-formatting").addEventListener("click", () => tryCatch(getFormatting));
         document.getElementById("setup").addEventListener("click", () => tryCatch(setup));
 
@@ -108,10 +109,20 @@ script:
           });
         }
 
+        async function setOutlineLevel() {
+          // Gives the first paragraph a top-level position in the document outline.
+          await Word.run(async (context) => {
+            const firstParagraph: Word.Paragraph = context.document.body.paragraphs.getFirst();
+            firstParagraph.outlineLevel = 1;
+            await context.sync();
+            console.log("Set the first paragraph's outline level to 1. Get paragraph formatting to verify it.");
+          });
+        }
+
         async function getFormatting() {
           await Word.run(async (context) => {
             const paragraphs: Word.ParagraphCollection = context.document.body.paragraphs;
-            paragraphs.load("items/text,items/alignment,items/firstLineIndent,items/leftIndent,items/rightIndent,items/lineSpacing,items/spaceBefore,items/spaceAfter,items/lineUnitBefore,items/lineUnitAfter");
+            paragraphs.load("items/text,items/alignment,items/firstLineIndent,items/leftIndent,items/rightIndent,items/lineSpacing,items/spaceBefore,items/spaceAfter,items/lineUnitBefore,items/lineUnitAfter,items/outlineLevel");
             await context.sync();
             console.log("Paragraph formatting (indents and point spacing are in points):");
             for (const paragraph of paragraphs.items) {
@@ -125,7 +136,8 @@ script:
                 spaceBefore: paragraph.spaceBefore,
                 spaceAfter: paragraph.spaceAfter,
                 lineUnitBefore: paragraph.lineUnitBefore,
-                lineUnitAfter: paragraph.lineUnitAfter
+                lineUnitAfter: paragraph.lineUnitAfter,
+                outlineLevel: paragraph.outlineLevel
               });
             }
           });
@@ -155,6 +167,8 @@ script:
               paragraph.spaceAfter = 0;
               paragraph.lineUnitBefore = 0;
               paragraph.lineUnitAfter = 0;
+              paragraph.styleBuiltIn = Word.BuiltInStyleName.normal;
+              paragraph.outlineLevel = 10;
             }
             await context.sync();
           });
@@ -173,7 +187,7 @@ script:
 template:
     content: |-
         <section>
-            <p>This sample shows how paragraph indentation, alignment, and spacing affect two sample paragraphs.</p>
+            <p>This sample shows how paragraph indentation, alignment, spacing, and outline level affect two sample paragraphs.</p>
         </section>
         <section class="setup">
             <h3>Set up</h3>
@@ -191,7 +205,9 @@ template:
             <button id="line-unit-spacing-after">Adjust space after first paragraph</button>
             <button id="line-unit-spacing-before">Adjust space before last paragraph</button>
             <button id="align">Align last paragraph to center</button>
+            <button id="set-outline-level">Set first paragraph's outline level</button>
             <button id="get-formatting">Get paragraph formatting</button>
+            <p>Outline level 1 places the first paragraph at the top level of the document outline. Get paragraph formatting reports the level; 10 means body text.</p>
         </section>
     language: html
 style:

@@ -3483,6 +3483,79 @@ describe('Runtime Execution Tests - Word', () => {
     });
   });
 
+  test.each([0, 1, 2])('Word: safe tracked-change traversal handles %s changes', async (count) => {
+    const { mockObject, mockBody, mockContext } = createWordMock();
+    const trackedChanges = mockBody.getTrackedChanges();
+    const firstChange = trackedChanges.items[0];
+    const secondChange = { ...firstChange, text: 'Second change', load: jest.fn(), getNextOrNullObject: jest.fn() };
+    const nullChange = { ...firstChange, isNullObject: true, load: jest.fn() };
+    for (const property of ['author', 'date', 'text', 'type']) {
+      Object.defineProperty(nullChange, property, {
+        get: () => { throw new Error('Null tracked-change properties are unavailable.'); },
+      });
+    }
+    trackedChanges.getFirstOrNullObject.mockReturnValue(count === 0 ? nullChange : firstChange);
+    firstChange.getNextOrNullObject.mockReturnValue(count === 2 ? secondChange : nullChange);
+    secondChange.getNextOrNullObject.mockReturnValue(nullChange);
+    const warningSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (global as any).Word = mockObject;
+    const buttonHandlers = new Map<string, Function>();
+    (global as any).document = createMockDocument(buttonHandlers);
+    executeSnippetCode(loadSnippetByPath(path.join('samples', 'word', '50-document', 'manage-tracked-changes.yaml')));
+
+    await clickButton(buttonHandlers, 'walk-tracked-changes');
+
+    expect(trackedChanges.getFirstOrNullObject).toHaveBeenCalledTimes(1);
+    expect(nullChange.load).not.toHaveBeenCalled();
+    expect(firstChange.getNextOrNullObject).toHaveBeenCalledTimes(count > 0 ? 1 : 0);
+    expect(secondChange.getNextOrNullObject).toHaveBeenCalledTimes(count === 2 ? 1 : 0);
+    if (count === 0) {
+      expect(warningSpy).toHaveBeenCalledWith('No tracked changes were found. Run Set up to create tracked changes.');
+      expect(firstChange.load).not.toHaveBeenCalled();
+      expect(consoleSpy).not.toHaveBeenCalled();
+    } else {
+      expect(firstChange.load).toHaveBeenCalledWith(['author', 'date', 'text', 'type']);
+      expect(consoleSpy).toHaveBeenCalledWith('Tracked change 1:', {
+        author: firstChange.author, date: firstChange.date, text: firstChange.text, type: firstChange.type,
+      });
+      if (count === 2) {
+        expect(secondChange.load).toHaveBeenCalledWith(['author', 'date', 'text', 'type']);
+        expect(consoleSpy).toHaveBeenCalledWith('Tracked change 2:', {
+          author: secondChange.author, date: secondChange.date, text: secondChange.text, type: secondChange.type,
+        });
+      }
+      expect(consoleSpy).toHaveBeenCalledWith(`Reached the end of ${count} tracked changes.`);
+      expect(warningSpy).not.toHaveBeenCalled();
+    }
+    expect(mockContext.sync).toHaveBeenCalled();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  test.each([true, false])('Word: tracked-change summary counts types (has changes: %s)', async (hasChanges) => {
+    const { mockObject, mockBody } = createWordMock();
+    const trackedChanges = mockBody.getTrackedChanges();
+    const firstChange = trackedChanges.items[0];
+    trackedChanges.items = hasChanges
+      ? ['Added', 'Deleted', 'Added', 'Formatted', 'None'].map(type => ({ ...firstChange, type }))
+      : [];
+    (global as any).Word = mockObject;
+    const buttonHandlers = new Map<string, Function>();
+    (global as any).document = createMockDocument(buttonHandlers);
+    executeSnippetCode(loadSnippetByPath(path.join('samples', 'word', '50-document', 'manage-tracked-changes.yaml')));
+
+    await clickButton(buttonHandlers, 'get-tracked-change-summary');
+
+    expect(trackedChanges.load).toHaveBeenCalledWith('items/type');
+    expect(consoleSpy).toHaveBeenCalledWith(`Total tracked changes: ${hasChanges ? 5 : 0}`);
+    expect(consoleSpy).toHaveBeenCalledWith(`Added changes: ${hasChanges ? 2 : 0}`);
+    for (const type of ['Deleted', 'Formatted', 'None']) {
+      expect(consoleSpy).toHaveBeenCalledWith(`${type} changes: ${hasChanges ? 1 : 0}`);
+    }
+    expect(firstChange.accept).not.toHaveBeenCalled();
+    expect(firstChange.reject).not.toHaveBeenCalled();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
   test('Word: revision metadata includes formatting and collection position', async () => {
     await runWordSnippetTest({
       snippetPath: path.join('samples', 'word', '50-document', 'manage-tracked-changes.yaml'),

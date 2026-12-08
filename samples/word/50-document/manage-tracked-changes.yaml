@@ -1,7 +1,7 @@
-order: 16
+order: 17
 id: word-document-manage-tracked-changes
 name: Manage tracked changes
-description: Creates tracked changes and shows how to inspect, accept, and reject them.
+description: Creates tracked changes and shows how to inspect, count, navigate, accept, and reject them.
 host: WORD
 api_set:
     WordApi: '1.6'
@@ -9,6 +9,8 @@ api_set:
 script:
     content: |-
         document.getElementById("get-all-tracked-changes").addEventListener("click", () => tryCatch(getAllTrackedChanges));
+        document.getElementById("get-tracked-change-summary").addEventListener("click", () => tryCatch(getTrackedChangeSummary));
+        document.getElementById("walk-tracked-changes").addEventListener("click", () => tryCatch(walkTrackedChanges));
         document.getElementById("get-first-tracked-change-or-null").addEventListener("click", () => tryCatch(getFirstTrackedChangeOrNull));
         document.getElementById("get-first-tracked-change-range").addEventListener("click", () => tryCatch(getFirstTrackedChangeRange));
         document.getElementById("get-next-tracked-change").addEventListener("click", () => tryCatch(getNextTrackedChange));
@@ -152,7 +154,7 @@ script:
             const body: Word.Body = context.document.body;
             const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
             const firstTrackedChange: Word.TrackedChange = trackedChanges.getFirstOrNullObject();
-            firstTrackedChange.load(["author", "isNullObject", "text", "type"]);
+            firstTrackedChange.load(["author", "date", "text", "type"]);
             await context.sync();
 
             if (firstTrackedChange.isNullObject) {
@@ -162,10 +164,69 @@ script:
 
             console.log("First tracked change:", {
               author: firstTrackedChange.author,
+              date: firstTrackedChange.date,
               text: firstTrackedChange.text,
               type: firstTrackedChange.type,
             });
           });
+        }
+
+        async function getTrackedChangeSummary() {
+            // Counts tracked changes by type without changing the document.
+            await Word.run(async (context) => {
+                const body: Word.Body = context.document.body;
+                const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
+                trackedChanges.load("items/type");
+                await context.sync();
+
+                console.log(`Total tracked changes: ${trackedChanges.items.length}`);
+                const changeTypes: Word.TrackedChangeType[] = [
+                    Word.TrackedChangeType.added,
+                    Word.TrackedChangeType.deleted,
+                    Word.TrackedChangeType.formatted,
+                    Word.TrackedChangeType.none,
+                ];
+                for (const changeType of changeTypes) {
+                    const count = trackedChanges.items.filter(
+                        (trackedChange: Word.TrackedChange) => trackedChange.type === changeType
+                    ).length;
+                    console.log(`${changeType} changes: ${count}`);
+                }
+            });
+        }
+
+        async function walkTrackedChanges() {
+            // Reads each tracked change and safely stops after the last one.
+            await Word.run(async (context) => {
+                const body: Word.Body = context.document.body;
+                const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
+                let trackedChange: Word.TrackedChange = trackedChanges.getFirstOrNullObject();
+                await context.sync();
+
+                if (trackedChange.isNullObject) {
+                    console.warn("No tracked changes were found. Run Set up to create tracked changes.");
+                    return;
+                }
+
+                let count = 0;
+                console.log("Tracked changes in document order:");
+                while (!trackedChange.isNullObject) {
+                    trackedChange.load(["author", "date", "text", "type"]);
+                    await context.sync();
+
+                    count++;
+                    console.log(`Tracked change ${count}:`, {
+                        author: trackedChange.author,
+                        date: trackedChange.date,
+                        text: trackedChange.text,
+                        type: trackedChange.type,
+                    });
+
+                    trackedChange = trackedChange.getNextOrNullObject();
+                    await context.sync();
+                }
+                console.log(`Reached the end of ${count} tracked changes.`);
+            });
         }
 
         async function getFirstTrackedChangeRange() {
@@ -314,6 +375,11 @@ template:
         <section>
             <h3>Try it out</h3>
             <button id="get-all-tracked-changes">Get all tracked changes</button>
+            <button id="get-tracked-change-summary">Count changes by type</button>
+            <button id="walk-tracked-changes">Walk through tracked changes safely</button>
+            <p>The summary counts additions, deletions, and formatting changes.
+            The safe walkthrough reads each change and stops without an error at the end,
+            including after all changes have been accepted or rejected.</p>
             <button id="get-range-tracked-changes">Get tracked changes in first paragraph</button>
             <button id="get-range-revisions">Get revision metadata (desktop)</button>
             <button id="get-first-revision-range">Select the first revision's range (desktop)</button>
@@ -322,7 +388,7 @@ template:
             <p>Revision actions require WordApiDesktop 1.4 on Windows or Mac.
             Other actions require WordApi 1.6.</p>
             <p>Revision metadata includes the author, date, type, index, and formatting description.
-            To record the bold formatting edit, enable Track formatting in Word before Set up.
+            To record the bold formatting edit, enable Track formatting in Word before setup.
             The formatting description can be empty for text revisions.</p>
             <button id="get-first-tracked-change-or-null">Safely get the first tracked change</button>
             <button id="get-first-tracked-change-range">Get the first tracked change's range</button>

@@ -3564,7 +3564,7 @@ describe('Runtime Execution Tests - Word', () => {
         expect(mockRange.revisions.load).toHaveBeenCalledWith(
           'items/author,items/date,items/type,items/index,items/formatDescription'
         );
-        expect(consoleSpy).toHaveBeenCalledWith('Revision properties:', {
+        expect(consoleSpy).toHaveBeenCalledWith('Revision properties for item 1:', {
           author: 'Mock Author',
           date: new Date('2024-01-01'),
           type: 'Insert',

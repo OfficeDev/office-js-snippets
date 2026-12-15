@@ -1,0 +1,205 @@
+order: 1
+id: word-pages-inspect-document-breaks
+name: Inspect document breaks
+description: Reads the page numbers and range text of breaks in the active document pane.
+author: OfficeDev
+host: WORD
+api_set:
+    WordApiDesktop: '1.3'
+script:
+    content: |-
+        document.getElementById("setup").addEventListener("click", () => tryCatch(setup));
+        document.getElementById("get-break-properties").addEventListener("click", () => tryCatch(getBreakProperties));
+        document.getElementById("get-breaks").addEventListener("click", () => tryCatch(getBreaks));
+        document.getElementById("get-break-ranges").addEventListener("click", () => tryCatch(getBreakRanges));
+
+        async function getBreakProperties() {
+            // Reads each break's page number and range text in the active document pane.
+            await Word.run(async (context) => {
+                const pages: Word.PageCollection = context.document.activeWindow.activePane.pages;
+                pages.load("items");
+                await context.sync();
+
+                const breakCollections: Word.BreakCollection[] = [];
+                pages.items.forEach((page: Word.Page) => {
+                    const breaks: Word.BreakCollection = page.breaks;
+                    breaks.load("items");
+                    breakCollections.push(breaks);
+                });
+                await context.sync();
+
+                const documentBreaks: Word.Break[] = breakCollections.flatMap((breaks) => breaks.items);
+                documentBreaks.forEach((documentBreak: Word.Break) => {
+                    documentBreak.load("pageIndex");
+                    const breakRange: Word.Range = documentBreak.range;
+                    breakRange.load("text");
+                });
+                await context.sync();
+
+                console.log(`Breaks found: ${documentBreaks.length}`);
+                documentBreaks.forEach((documentBreak: Word.Break, index: number) => {
+                    console.log(`Break ${index + 1} properties:`, {
+                        pageIndex: documentBreak.pageIndex,
+                        rangeText: documentBreak.range.text
+                    });
+                });
+            });
+        }
+
+        async function getBreaks() {
+            // Gets the page number of every break in the active document pane.
+            await Word.run(async (context) => {
+                const pages: Word.PageCollection = context.document.activeWindow.activePane.pages;
+                pages.load("items");
+                await context.sync();
+
+                const breakCollections: Word.BreakCollection[] = [];
+                pages.items.forEach((page: Word.Page) => {
+                    const breaks: Word.BreakCollection = page.breaks;
+                    breaks.load("items/pageIndex");
+                    breakCollections.push(breaks);
+                });
+                await context.sync();
+
+                const documentBreaks: Word.Break[] = breakCollections.flatMap((breaks) => breaks.items);
+                console.log(`Breaks found: ${documentBreaks.length}`);
+                documentBreaks.forEach((documentBreak: Word.Break) => {
+                    console.log(`Break on page ${documentBreak.pageIndex}.`);
+                });
+            });
+        }
+
+        async function getBreakRanges() {
+            // Gets the text of each break's range in the active document pane.
+            await Word.run(async (context) => {
+                const pages: Word.PageCollection = context.document.activeWindow.activePane.pages;
+                pages.load("items");
+                await context.sync();
+
+                const breakCollections: Word.BreakCollection[] = [];
+                pages.items.forEach((page: Word.Page) => {
+                    const breaks: Word.BreakCollection = page.breaks;
+                    breaks.load("items");
+                    breakCollections.push(breaks);
+                });
+                await context.sync();
+
+                const documentBreaks: Word.Break[] = breakCollections.flatMap((breaks) => breaks.items);
+                const breakRanges: Word.Range[] = documentBreaks.map((documentBreak: Word.Break) => {
+                    const breakRange: Word.Range = documentBreak.range;
+                    breakRange.load("text");
+                    return breakRange;
+                });
+                await context.sync();
+
+                console.log(`Break ranges found: ${breakRanges.length}`);
+                breakRanges.forEach((breakRange: Word.Range, index: number) => {
+                    console.log(`Break ${index + 1} range text (escaped): ${JSON.stringify(breakRange.text)}`);
+                });
+            });
+        }
+
+        async function setup() {
+            await Word.run(async (context) => {
+                const body: Word.Body = context.document.body;
+                body.insertText("Page one: Content before the first break.", Word.InsertLocation.replace);
+                body.insertBreak(Word.BreakType.page, Word.InsertLocation.end);
+                body.insertParagraph("Page two: Content between the breaks.", Word.InsertLocation.end);
+                body.insertBreak(Word.BreakType.page, Word.InsertLocation.end);
+                body.insertParagraph("Page three: Content after the second break.", Word.InsertLocation.end);
+                await context.sync();
+                console.log("Replaced the document body with sample text separated by two page breaks.");
+            });
+        }
+
+        async function tryCatch(callback) {
+            try {
+                await callback();
+            } catch (error) {
+                console.error(error);
+            }
+        }
+    language: typescript
+template:
+    content: |-
+        <section>
+            <p>This sample inspects document breaks and shows their page numbers and range text in the console.</p>
+            <p><b>Note:</b> Requires Word on Windows or Mac with WordApiDesktop 1.3.</p>
+        </section>
+        <section class="setup">
+            <h3>Set up</h3>
+            <p>Set up replaces the document body with three sample paragraphs separated by two page breaks.</p>
+            <button id="setup">Set up</button>
+        </section>
+        <section>
+            <h3>Try it out</h3>
+            <button id="get-break-properties">Get break properties</button>
+            <p>Get break properties logs each break's page number and range text together as a plain object. Break characters might not be visible in the text.</p>
+            <button id="get-breaks">Get breaks</button>
+            <p>Get breaks logs the number of breaks and the page number of each break.</p>
+            <button id="get-break-ranges">Get break ranges</button>
+            <p>Get break ranges logs each break's range text with special characters escaped so they are visible in the console.</p>
+        </section>
+    language: html
+style:
+    content: |-
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+            padding: 10px;
+        }
+
+        section {
+            margin-bottom: 20px;
+        }
+
+        h3 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+
+        p {
+            margin: 0 0 10px 0;
+        }
+
+        button {
+            background-color: #f0f0f0;
+            color: #333333;
+            border: 1px solid #8a8a8a;
+            padding: 8px 16px;
+            font-size: 14px;
+            cursor: pointer;
+            border-radius: 2px;
+            margin-left: 20px;
+            margin-bottom: 5px;
+            min-width: 80px;
+            display: block;
+        }
+
+        button:hover {
+            background-color: #e0e0e0;
+        }
+
+        button:active {
+            background-color: #d0d0d0;
+        }
+
+        input {
+            padding: 8px;
+            margin: 5px 0;
+            border: 1px solid #ccc;
+            border-radius: 2px;
+            font-size: 14px;
+        }
+
+        .header {
+            text-align: center;
+            background-color: #f3f2f1;
+            padding: 10px;
+        }
+    language: css
+libraries: |-
+    https://officeapis.public.onecdn.static.microsoft/1/office.js
+    https://raw.githubusercontent.com/DefinitelyTyped/DefinitelyTyped/master/types/office-js/index.d.ts

@@ -1999,9 +1999,39 @@ describe('Runtime Execution Tests - Word', () => {
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
+  test.each([true, false])('Word: get break properties handles break availability (%s)', async (hasBreak) => {
+    const { mockObject, mockPages, mockBreaks, mockBreak, mockRange } = createWordMock({ selectionText: '\f' });
+    if (!hasBreak) {
+      mockBreaks.items.splice(0);
+    }
+    (global as any).Word = mockObject;
+    const buttonHandlers = new Map<string, Function>();
+    (global as any).document = createMockDocument(buttonHandlers);
+    executeSnippetCode(loadSnippetByPath(path.join('samples', 'word', '36-pages', 'inspect-document-breaks.yaml')));
+
+    await clickButton(buttonHandlers, 'get-break-properties');
+
+    expect(mockPages.load).toHaveBeenCalledWith('items');
+    mockPages.items.forEach(page => {
+      expect(page.breaks.load).toHaveBeenCalledWith('items');
+    });
+    if (hasBreak) {
+      expect(mockBreak.load).toHaveBeenCalledWith('pageIndex');
+      expect(mockRange.load).toHaveBeenCalledWith('text');
+      expect(consoleSpy.mock.calls).toEqual([
+        ['Breaks found: 1'],
+        ['Break 1 properties:', { pageIndex: 1, rangeText: '\f' }],
+      ]);
+    } else {
+      expect(mockBreak.load).not.toHaveBeenCalled();
+      expect(consoleSpy.mock.calls).toEqual([['Breaks found: 0']]);
+    }
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
   test('Word: get document breaks executes without runtime errors', async () => {
     await runWordSnippetTest({
-      snippetPath: path.join('samples', 'word', '36-pages', 'get-pages.yaml'),
+      snippetPath: path.join('samples', 'word', '36-pages', 'inspect-document-breaks.yaml'),
       buttonId: 'get-breaks',
       assertions: ({ mockContext }) => {
         const breaks = mockContext.document.activeWindow.activePane.pages.items[0].breaks;
@@ -2019,7 +2049,7 @@ describe('Runtime Execution Tests - Word', () => {
     { label: 'text with a newline', rangeText: 'First line\nSecond line', escapedText: '"First line\\nSecond line"' },
   ])('Word: get break ranges displays $label', async ({ rangeText, escapedText }) => {
     await runWordSnippetTest({
-      snippetPath: path.join('samples', 'word', '36-pages', 'get-pages.yaml'),
+      snippetPath: path.join('samples', 'word', '36-pages', 'inspect-document-breaks.yaml'),
       buttonId: 'get-break-ranges',
       mockOptions: { selectionText: rangeText },
       assertions: ({ mockContext, mockRange }) => {
@@ -2031,6 +2061,25 @@ describe('Runtime Execution Tests - Word', () => {
           ['Break ranges found: 1'],
           [`Break 1 range text (escaped): ${escapedText}`],
         ]);
+        expect(consoleErrorSpy).not.toHaveBeenCalled();
+      },
+    });
+  });
+
+  test('Word: document breaks setup creates repeatable sample content', async () => {
+    await runWordSnippetTest({
+      snippetPath: path.join('samples', 'word', '36-pages', 'inspect-document-breaks.yaml'),
+      buttonId: 'setup',
+      assertions: ({ mockBody, mockContext }) => {
+        expect(mockBody.insertText).toHaveBeenCalledWith(
+          'Page one: Content before the first break.', 'Replace'
+        );
+        expect(mockBody.insertBreak.mock.calls).toEqual([['Page', 'End'], ['Page', 'End']]);
+        expect(mockBody.insertParagraph.mock.calls).toEqual([
+          ['Page two: Content between the breaks.', 'End'],
+          ['Page three: Content after the second break.', 'End'],
+        ]);
+        expect(mockContext.sync).toHaveBeenCalled();
         expect(consoleErrorSpy).not.toHaveBeenCalled();
       },
     });

@@ -884,6 +884,7 @@ export function createWordMock(options: WordMockOptions = {}) {
     type: 'Added',
     accept: jest.fn(),
     getNext: jest.fn(),
+    getNextOrNullObject: jest.fn(() => ({ isNullObject: true })),
     getRange: jest.fn(() => mockRange),
     load: jest.fn(),
     reject: jest.fn(),
@@ -1479,6 +1480,13 @@ export function createWordMock(options: WordMockOptions = {}) {
     start: 'Start',
     end: 'End',
     whole: 'Whole',
+  };
+
+  wordMockObject.TrackedChangeType = {
+    added: 'Added',
+    deleted: 'Deleted',
+    formatted: 'Formatted',
+    none: 'None',
   };
 
   wordMockObject.BuiltInStyleName = {

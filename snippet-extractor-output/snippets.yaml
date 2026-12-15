@@ -40344,7 +40344,7 @@ Word.Range#revisions:member:
         await context.sync();
         console.log(`Revisions in the first paragraph: ${revisions.items.length}`);
         revisions.items.forEach((revision: Word.Revision) => {
-            console.log("Revision properties:", {
+            console.log(`Revision properties for item ${revision.index}:`, {
                 author: revision.author,
                 date: revision.date,
                 type: revision.type,
@@ -40771,7 +40771,7 @@ Word.Revision:class:
         await context.sync();
         console.log(`Revisions in the first paragraph: ${revisions.items.length}`);
         revisions.items.forEach((revision: Word.Revision) => {
-            console.log("Revision properties:", {
+            console.log(`Revision properties for item ${revision.index}:`, {
                 author: revision.author,
                 date: revision.date,
                 type: revision.type,
@@ -40904,7 +40904,7 @@ Word.RevisionCollection:class:
         await context.sync();
         console.log(`Revisions in the first paragraph: ${revisions.items.length}`);
         revisions.items.forEach((revision: Word.Revision) => {
-            console.log("Revision properties:", {
+            console.log(`Revision properties for item ${revision.index}:`, {
                 author: revision.author,
                 date: revision.date,
                 type: revision.type,
@@ -45963,27 +45963,26 @@ Word.TrackedChange:class:
     https://raw.githubusercontent.com/OfficeDev/office-js-snippets/prod/samples/word/50-document/manage-tracked-changes.yaml
 
 
-    // Gets the next (second) tracked change.
+    // Safely gets the first tracked change without throwing an error when the
+    collection is empty.
 
     await Word.run(async (context) => {
       const body: Word.Body = context.document.body;
       const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
+      const firstTrackedChange: Word.TrackedChange = trackedChanges.getFirstOrNullObject();
+      firstTrackedChange.load(["author", "date", "text", "type"]);
       await context.sync();
 
-      const trackedChange: Word.TrackedChange = trackedChanges.getFirst();
-      await context.sync();
+      if (firstTrackedChange.isNullObject) {
+        console.warn("No tracked changes were found.");
+        return;
+      }
 
-      const nextTrackedChange: Word.TrackedChange = trackedChange.getNext();
-      await context.sync();
-
-      nextTrackedChange.load(["author", "date", "text", "type"]);
-      await context.sync();
-
-      console.log("Next tracked change:", {
-        author: nextTrackedChange.author,
-        date: nextTrackedChange.date,
-        text: nextTrackedChange.text,
-        type: nextTrackedChange.type,
+      console.log("First tracked change:", {
+        author: firstTrackedChange.author,
+        date: firstTrackedChange.date,
+        text: firstTrackedChange.text,
+        type: firstTrackedChange.type,
       });
     });
 Word.TrackedChange#accept:member(1):
@@ -46031,6 +46030,44 @@ Word.TrackedChange#getNext:member(1):
         text: nextTrackedChange.text,
         type: nextTrackedChange.type,
       });
+    });
+Word.TrackedChange#getNextOrNullObject:member(1):
+  - >-
+    // Link to full sample:
+    https://raw.githubusercontent.com/OfficeDev/office-js-snippets/prod/samples/word/50-document/manage-tracked-changes.yaml
+
+
+    // Reads each tracked change and safely stops after the last one.
+
+    await Word.run(async (context) => {
+        const body: Word.Body = context.document.body;
+        const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
+        let trackedChange: Word.TrackedChange = trackedChanges.getFirstOrNullObject();
+        await context.sync();
+
+        if (trackedChange.isNullObject) {
+            console.warn("No tracked changes were found. Run Set up to create tracked changes.");
+            return;
+        }
+
+        let count = 0;
+        console.log("Tracked changes in document order:");
+        while (!trackedChange.isNullObject) {
+            trackedChange.load(["author", "date", "text", "type"]);
+            await context.sync();
+
+            count++;
+            console.log(`Tracked change ${count}:`, {
+                author: trackedChange.author,
+                date: trackedChange.date,
+                text: trackedChange.text,
+                type: trackedChange.type,
+            });
+
+            trackedChange = trackedChange.getNextOrNullObject();
+            await context.sync();
+        }
+        console.log(`Reached the end of ${count} tracked changes.`);
     });
 Word.TrackedChange#getRange:member(1):
   - >-
@@ -46146,7 +46183,7 @@ Word.TrackedChangeCollection#getFirstOrNullObject:member(1):
       const body: Word.Body = context.document.body;
       const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
       const firstTrackedChange: Word.TrackedChange = trackedChanges.getFirstOrNullObject();
-      firstTrackedChange.load(["author", "isNullObject", "text", "type"]);
+      firstTrackedChange.load(["author", "date", "text", "type"]);
       await context.sync();
 
       if (firstTrackedChange.isNullObject) {
@@ -46156,9 +46193,38 @@ Word.TrackedChangeCollection#getFirstOrNullObject:member(1):
 
       console.log("First tracked change:", {
         author: firstTrackedChange.author,
+        date: firstTrackedChange.date,
         text: firstTrackedChange.text,
         type: firstTrackedChange.type,
       });
+    });
+Word.TrackedChangeCollection#items:member:
+  - >-
+    // Link to full sample:
+    https://raw.githubusercontent.com/OfficeDev/office-js-snippets/prod/samples/word/50-document/manage-tracked-changes.yaml
+
+
+    // Counts tracked changes by type without changing the document.
+
+    await Word.run(async (context) => {
+        const body: Word.Body = context.document.body;
+        const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
+        trackedChanges.load("items/type");
+        await context.sync();
+
+        console.log(`Total tracked changes: ${trackedChanges.items.length}`);
+        const changeTypes: Word.TrackedChangeType[] = [
+            Word.TrackedChangeType.added,
+            Word.TrackedChangeType.deleted,
+            Word.TrackedChangeType.formatted,
+            Word.TrackedChangeType.none,
+        ];
+        for (const changeType of changeTypes) {
+            const count = trackedChanges.items.filter(
+                (trackedChange: Word.TrackedChange) => trackedChange.type === changeType
+            ).length;
+            console.log(`${changeType} changes: ${count}`);
+        }
     });
 Word.TrackedChangeCollection#rejectAll:member(1):
   - >-
@@ -46182,28 +46248,27 @@ Word.TrackedChangeType:enum:
     https://raw.githubusercontent.com/OfficeDev/office-js-snippets/prod/samples/word/50-document/manage-tracked-changes.yaml
 
 
-    // Gets the next (second) tracked change.
+    // Counts tracked changes by type without changing the document.
 
     await Word.run(async (context) => {
-      const body: Word.Body = context.document.body;
-      const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
-      await context.sync();
+        const body: Word.Body = context.document.body;
+        const trackedChanges: Word.TrackedChangeCollection = body.getTrackedChanges();
+        trackedChanges.load("items/type");
+        await context.sync();
 
-      const trackedChange: Word.TrackedChange = trackedChanges.getFirst();
-      await context.sync();
-
-      const nextTrackedChange: Word.TrackedChange = trackedChange.getNext();
-      await context.sync();
-
-      nextTrackedChange.load(["author", "date", "text", "type"]);
-      await context.sync();
-
-      console.log("Next tracked change:", {
-        author: nextTrackedChange.author,
-        date: nextTrackedChange.date,
-        text: nextTrackedChange.text,
-        type: nextTrackedChange.type,
-      });
+        console.log(`Total tracked changes: ${trackedChanges.items.length}`);
+        const changeTypes: Word.TrackedChangeType[] = [
+            Word.TrackedChangeType.added,
+            Word.TrackedChangeType.deleted,
+            Word.TrackedChangeType.formatted,
+            Word.TrackedChangeType.none,
+        ];
+        for (const changeType of changeTypes) {
+            const count = trackedChanges.items.filter(
+                (trackedChange: Word.TrackedChange) => trackedChange.type === changeType
+            ).length;
+            console.log(`${changeType} changes: ${count}`);
+        }
     });
 Word.TwoLinesInOneType:enum:
   - >-

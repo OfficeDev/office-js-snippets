@@ -22,6 +22,10 @@ Complete all applicable parts of the change:
 
 Do not finish with only a proposed sample or a coverage recommendation when new or improved coverage is needed. If an existing example already provides the best coverage, explain the comparison and preserve it rather than creating a redundant sample or mapping.
 
+## Before starting
+
+Start coverage work from the latest `main` branch. Inspect the current branch and worktree, fetch `origin`, switch to `main`, and update it with a fast-forward-only pull before auditing or editing samples. Never discard local changes or overwrite divergent commits to do this; if either prevents a safe update, ask the user how to proceed. Create any working branch from the updated `main`.
+
 ## 1. Resolve the API
 
 Normalize the input into:

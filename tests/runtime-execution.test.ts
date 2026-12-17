@@ -2406,7 +2406,7 @@ describe('Runtime Execution Tests - Word', () => {
       'set-two-lines', 'get-layout',
     ]],
     ['28-formatting', 'convert-japanese-kana-desktop.yaml', ['setup', 'set-kana', 'get-kana']],
-    ['28-formatting', 'character-formatting-and-case-desktop.yaml', ['setup', 'get-formatting', 'set-case']],
+    ['28-formatting', 'character-formatting-and-case-desktop.yaml', ['setup', 'get-formatting', 'set-case', 'show-marks']],
     ['28-formatting', 'range-borders-and-shading-desktop.yaml', [
       'setup', 'set-borders', 'get-borders', 'set-shading', 'get-shading',
     ]],
@@ -2936,12 +2936,14 @@ describe('Runtime Execution Tests - Word', () => {
       executeSnippetCode(loadSnippetByPath(snippetPath));
     });
 
-    test('registers only formatting actions and restores sample content and formatting', async () => {
-      expect([...buttonHandlers.keys()]).toEqual(['setup', 'get-formatting', 'set-case']);
+    test('registers formatting actions and restores sample content, formatting, and display settings', async () => {
+      expect([...buttonHandlers.keys()]).toEqual(['setup', 'get-formatting', 'set-case', 'show-marks']);
 
       for (let i = 0; i < 2; i++) {
         wordMock.mockRange.font.bold = false;
+        wordMock.mockRange.showAll = true;
         await clickButton(buttonHandlers, 'setup');
+        expect(wordMock.mockRange.showAll).toBe(false);
         expect(wordMock.mockRange.font).toEqual(expect.objectContaining({
           bold: true, italic: true, highlightColor: '#FFFF00',
         }));
@@ -2963,12 +2965,12 @@ describe('Runtime Execution Tests - Word', () => {
       await clickButton(buttonHandlers, 'get-formatting');
 
       expect(wordMock.mockRange.load).toHaveBeenCalledWith(
-        'text,bold,italic,boldBidirectional,italicBidirectional,case,highlightColorIndex'
+        'text,bold,italic,boldBidirectional,italicBidirectional,case,highlightColorIndex,showAll'
       );
       expect(consoleSpy).toHaveBeenCalledWith("First paragraph's formatting:", {
         text: wordMock.mockRange.text,
         bold: true, italic: true, boldBidirectional: false, italicBidirectional: false,
-        case: 'TitleSentence', highlightColorIndex: 'Yellow',
+        case: 'TitleSentence', highlightColorIndex: 'Yellow', showAll: false,
       });
       expect(wordMock.mockContext.sync).toHaveBeenCalledTimes(1);
       expect(consoleErrorSpy).not.toHaveBeenCalled();
@@ -2985,7 +2987,24 @@ describe('Runtime Execution Tests - Word', () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
-    test.each(['setup', 'get-formatting', 'set-case'])('%s surfaces errors without success output', async (buttonId) => {
+    test('enables nonprinting characters on the first paragraph and reports the setting', async () => {
+      await clickButton(buttonHandlers, 'show-marks');
+
+      expect(wordMock.mockBody.paragraphs.getFirst).toHaveBeenCalledTimes(1);
+      expect(wordMock.mockParagraph.getRange).toHaveBeenCalledWith();
+      expect(wordMock.mockRange.showAll).toBe(true);
+      expect(wordMock.mockContext.sync).toHaveBeenCalledTimes(1);
+      expect(consoleSpy).toHaveBeenCalledWith(
+        'Enabled nonprinting characters for the first paragraph. Get character formatting to inspect the setting.'
+      );
+
+      await clickButton(buttonHandlers, 'get-formatting');
+
+      expect(consoleSpy).toHaveBeenCalledWith("First paragraph's formatting:", expect.objectContaining({ showAll: true }));
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    test.each(['setup', 'get-formatting', 'set-case', 'show-marks'])('%s surfaces errors without success output', async (buttonId) => {
       const error = new Error('Character formatting failed.');
       wordMock.mockContext.sync.mockRejectedValueOnce(error);
 
